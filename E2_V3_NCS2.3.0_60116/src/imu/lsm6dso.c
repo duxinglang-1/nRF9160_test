@@ -697,8 +697,24 @@ void UpdateIMUData(void)
 	last_sport.step_rec.distance = g_distance;
 	last_sport.step_rec.calorie = g_calorie;
 	save_cur_sport_to_record(&last_sport);
-	
-	//StepCheckSendLocationData(g_steps);
+
+#ifndef NB_SIGNAL_TEST
+	if(1
+	  #ifdef CONFIG_FOTA_DOWNLOAD
+		&& (!fota_is_running())
+	  #endif/*CONFIG_FOTA_DOWNLOAD*/
+	  #ifdef CONFIG_DATA_DOWNLOAD_SUPPORT
+		&& (!dl_is_running())
+	  #endif/*CONFIG_DATA_DOWNLOAD_SUPPORT*/
+	  #ifdef CONFIG_FACTORY_TEST_SUPPORT
+		&& (!FactoryTestActived())
+	  #endif/*CONFIG_FACTORY_TEST_SUPPORT*/
+	)
+	{
+		//定时定位以秒为计算单位
+		//StepCheckSendLocationData(g_steps);
+	}
+#endif	
 }
 
 void GetSportData(uint16_t *steps, uint16_t *calorie, uint16_t *distance)

@@ -534,9 +534,24 @@ void UpdateSystemTime(void)
 	}
 	date_time_changed = date_time_changed|0x01;
 
-	//定时定位以秒为计算单位
-	TimeCheckSendLocationData();
-	
+#ifndef NB_SIGNAL_TEST
+	if(1
+	  #ifdef CONFIG_FOTA_DOWNLOAD
+		&& (!fota_is_running())
+	  #endif/*CONFIG_FOTA_DOWNLOAD*/
+	  #ifdef CONFIG_DATA_DOWNLOAD_SUPPORT
+		&& (!dl_is_running())
+	  #endif/*CONFIG_DATA_DOWNLOAD_SUPPORT*/
+	  #ifdef CONFIG_FACTORY_TEST_SUPPORT
+		&& (!FactoryTestActived())
+	  #endif/*CONFIG_FACTORY_TEST_SUPPORT*/
+	)
+	{
+		//定时定位以秒为计算单位
+		TimeCheckSendLocationData();
+	}
+#endif
+
 	//每分钟保存一次时间
 	if((date_time_changed&0x02) != 0)
 	{

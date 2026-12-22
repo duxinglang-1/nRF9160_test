@@ -228,7 +228,7 @@ const global_settings_t FACTORY_DEFAULT_SETTINGS =
 	BACKLIGHT_10_SEC,		//backlight time
 	BACKLIGHT_LEVEL_2,		//backlight level
 	{true,1},				//PHD
-	{500,60},				//position interval
+	{500,3600},				//position interval
 	{120,75},				//pb calibration
 	{						//alarm
 		{false,0,0,0},		

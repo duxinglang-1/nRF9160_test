@@ -35,6 +35,15 @@
 
 extern uint16_t g_last_steps;
 
+static void LocationStartGPSCallBack(struct k_timer *timer_id);
+K_TIMER_DEFINE(location_gps_timer, LocationStartGPSCallBack, NULL);
+
+static void LocationStartGPSCallBack(struct k_timer *timer_id)
+{
+	location_wait_gps = true;
+	APP_Ask_GPS_Data();
+}
+
 #ifdef CONFIG_WIFI_SUPPORT
 /*****************************************************************************
  * FUNCTION
@@ -51,21 +60,38 @@ void location_get_wifi_data_reply(wifi_infor wifi_data)
 	uint8_t reply[256] = {0};
 	uint32_t i,count=3;
 
-	if(wifi_data.count > 0)
-		count = wifi_data.count;
-		
-	strcat(reply, "3,");
-	for(i=0;i<count;i++)
+	if(wifi_data.count < WIFI_LOCAL_MIN_COUNT)
 	{
-		strcat(reply, wifi_data.node[i].mac);
-		strcat(reply, "&");
-		strcat(reply, wifi_data.node[i].rssi);
-		strcat(reply, "&");
-		if(i < (count-1))
-			strcat(reply, "|");
+		switch(global_settings.location_type)
+		{
+		case 1://only wifi
+			break;
+		case 2://only gps
+			break;
+		case 3://wifi+gps
+			location_wait_gps = true;
+			APP_Ask_GPS_Data();
+			break;
+		case 4://gps+wifi
+			break;	
+		}
 	}
+	else
+	{
+		count = wifi_data.count;
+		strcat(reply, "3,");
+		for(i=0;i<count;i++)
+		{
+			strcat(reply, wifi_data.node[i].mac);
+			strcat(reply, "&");
+			strcat(reply, wifi_data.node[i].rssi);
+			strcat(reply, "&");
+			if(i < (count-1))
+				strcat(reply, "|");
+		}
 
-	NBSendLocationData(reply, strlen(reply));
+		NBSendLocationData(reply, strlen(reply));
+	}
 }
 #endif
 
@@ -89,69 +115,196 @@ void location_get_gps_data_reply(bool flag, struct nrf_modem_gnss_pvt_data_frame
 
 	if(!flag)
 	{
-	#ifdef CONFIG_WIFI_SUPPORT
-		location_wait_wifi = true;
-		APP_Ask_wifi_data();
-	#endif
+		switch(global_settings.location_type)
+		{
+		case 1://only wifi
+			break;
+		case 2://only gps
+			break;
+		case 3://wifi+gps
+			break;
+		case 4://gps+wifi
+		#ifdef CONFIG_WIFI_SUPPORT
+			location_wait_wifi = true;
+			APP_Ask_wifi_data();
+		#endif
+			break;
+		}
+	}
+	else
+	{
+		strcpy(reply, "4,");
+		
+		//latitude
+		if(gps_data.latitude < 0)
+		{
+			strcat(reply, "-");
+			gps_data.latitude = -gps_data.latitude;
+		}
+
+		tmp1 = (uint32_t)(gps_data.latitude);	//经度整数部分
+		tmp2 = gps_data.latitude - tmp1;	//经度小数部分
+		//integer
+		sprintf(tmpbuf, "%d", tmp1);
+		strcat(reply, tmpbuf);
+		//dot
+		strcat(reply, ".");
+		//decimal
+		tmp1 = (uint32_t)(tmp2*1000000);
+		sprintf(tmpbuf, "%02d", (uint8_t)(tmp1/10000));
+		strcat(reply, tmpbuf);
+		tmp1 = tmp1%10000;
+		sprintf(tmpbuf, "%02d", (uint8_t)(tmp1/100));
+		strcat(reply, tmpbuf);
+		tmp1 = tmp1%100;
+		sprintf(tmpbuf, "%02d", (uint8_t)(tmp1));
+		strcat(reply, tmpbuf);
+
+		//semicolon
+		strcat(reply, "|");
+		
+		//longitude
+		if(gps_data.longitude < 0)
+		{
+			strcat(reply, "-");
+			gps_data.longitude = -gps_data.longitude;
+		}
+
+		tmp1 = (uint32_t)(gps_data.longitude);	//经度整数部分
+		tmp2 = gps_data.longitude - tmp1;	//经度小数部分
+		//integer
+		sprintf(tmpbuf, "%d", tmp1);
+		strcat(reply, tmpbuf);
+		//dot
+		strcat(reply, ".");
+		//decimal
+		tmp1 = (uint32_t)(tmp2*1000000);
+		sprintf(tmpbuf, "%02d", (uint8_t)(tmp1/10000));
+		strcat(reply, tmpbuf);	
+		tmp1 = tmp1%10000;
+		sprintf(tmpbuf, "%02d", (uint8_t)(tmp1/100));
+		strcat(reply, tmpbuf);	
+		tmp1 = tmp1%100;
+		sprintf(tmpbuf, "%02d", (uint8_t)(tmp1));
+		strcat(reply, tmpbuf);
+
+		NBSendLocationData(reply, strlen(reply));
+	}
+}
+
+/*****************************************************************************
+ * FUNCTION
+ *  TimeCheckSendLocationData
+ * DESCRIPTION
+ *  定时检测并上传定位数据包
+ * PARAMETERS
+ *	Nothing
+ * RETURNS
+ *  Nothing
+ *****************************************************************************/
+void TimeCheckSendLocationData(void)
+{
+	static uint32_t loc_time_count = 0;	//In seconds
+	bool flag = false;
+
+	if(global_settings.dot_interval.time == 0)	//xb add 2026-12-11 后台已关闭定时定位功能
+	{
+		loc_time_count = 0;
 		return;
 	}
 	
-	strcpy(reply, "4,");
-	
-	//latitude
-	if(gps_data.latitude < 0)
+	loc_time_count++;
+	if(date_time.hour >= 21 || date_time.hour < 9)
 	{
-		strcat(reply, "-");
-		gps_data.latitude = -gps_data.latitude;
+		if(loc_time_count == 3600*6)
+		{
+			flag = true;
+		}
+	}
+	else if(loc_time_count == global_settings.dot_interval.time)
+	{
+		flag = true;
 	}
 
-	tmp1 = (uint32_t)(gps_data.latitude);	//经度整数部分
-	tmp2 = gps_data.latitude - tmp1;	//经度小数部分
-	//integer
-	sprintf(tmpbuf, "%d", tmp1);
-	strcat(reply, tmpbuf);
-	//dot
-	strcat(reply, ".");
-	//decimal
-	tmp1 = (uint32_t)(tmp2*1000000);
-	sprintf(tmpbuf, "%02d", (uint8_t)(tmp1/10000));
-	strcat(reply, tmpbuf);
-	tmp1 = tmp1%10000;
-	sprintf(tmpbuf, "%02d", (uint8_t)(tmp1/100));
-	strcat(reply, tmpbuf);
-	tmp1 = tmp1%100;
-	sprintf(tmpbuf, "%02d", (uint8_t)(tmp1));
-	strcat(reply, tmpbuf);
-
-	//semicolon
-	strcat(reply, "|");
-	
-	//longitude
-	if(gps_data.longitude < 0)
+	if(flag)
 	{
-		strcat(reply, "-");
-		gps_data.longitude = -gps_data.longitude;
+		uint8_t delay;
+		
+		loc_time_count = 0;
+
+		if(nb_is_connected())
+			delay = 30;
+		else
+			delay = 90;
+
+		switch(global_settings.location_type)
+		{
+		case 1://only wifi
+		case 3://wifi+gps
+		#ifdef CONFIG_WIFI_SUPPORT
+			location_wait_wifi = true;
+			APP_Ask_wifi_data();
+		#endif
+			break;
+
+		case 2://only gps
+		case 4://gps+wifi
+			k_timer_start(&location_gps_timer, K_SECONDS(delay), K_NO_WAIT);
+			break;
+		}
 	}
+}
 
-	tmp1 = (uint32_t)(gps_data.longitude);	//经度整数部分
-	tmp2 = gps_data.longitude - tmp1;	//经度小数部分
-	//integer
-	sprintf(tmpbuf, "%d", tmp1);
-	strcat(reply, tmpbuf);
-	//dot
-	strcat(reply, ".");
-	//decimal
-	tmp1 = (uint32_t)(tmp2*1000000);
-	sprintf(tmpbuf, "%02d", (uint8_t)(tmp1/10000));
-	strcat(reply, tmpbuf);	
-	tmp1 = tmp1%10000;
-	sprintf(tmpbuf, "%02d", (uint8_t)(tmp1/100));
-	strcat(reply, tmpbuf);	
-	tmp1 = tmp1%100;
-	sprintf(tmpbuf, "%02d", (uint8_t)(tmp1));
-	strcat(reply, tmpbuf);
+/*****************************************************************************
+ * FUNCTION
+ *  StepCheckSendLocationData
+ * DESCRIPTION
+ *  计步检测并上传定位数据包
+ * PARAMETERS
+ *	steps			[IN]		当前累计的记步数
+ * RETURNS
+ *  Nothing
+ *****************************************************************************/
+void StepCheckSendLocationData(uint16_t steps)
+{
+	static uint16_t step_count = 0;
 
-	NBSendLocationData(reply, strlen(reply));
+	if(global_settings.dot_interval.steps == 0)	//xb add 2026-12-11 后台已关闭计步触发定位功能
+	{
+		step_count = 0;
+		return;
+	}
+	
+	if(step_count == 0)
+		step_count = g_last_steps;
+	
+	if((steps - step_count) >= global_settings.dot_interval.steps)
+	{
+		uint8_t delay;
+		
+		step_count = steps;
+
+		if(nb_is_connected())
+			delay = 30;
+		else
+			delay = 90;
+
+		switch(global_settings.location_type)
+		{
+		case 1://only wifi
+		case 3://wifi+gps
+		#ifdef CONFIG_WIFI_SUPPORT
+			location_wait_wifi = true;
+			APP_Ask_wifi_data();
+		#endif
+			break;
+
+		case 2://only gps
+		case 4://gps+wifi
+			k_timer_start(&location_gps_timer, K_SECONDS(delay), K_NO_WAIT);
+			break;
+		}		
+	}
 }
 
 void TimeCheckSendWristOffData(void)
@@ -894,78 +1047,6 @@ void SendMissingHealthData(void)
 	SendMissingTempData();
 }
 #endif
-
-/*****************************************************************************
- * FUNCTION
- *  TimeCheckSendLocationData
- * DESCRIPTION
- *  定时检测并上传定位数据包
- * PARAMETERS
- *	Nothing
- * RETURNS
- *  Nothing
- *****************************************************************************/
-void TimeCheckSendLocationData(void)
-{
-	static uint32_t loc_hour_count = 0;
-	bool flag = false;
-
-	loc_hour_count++;
-	if(date_time.hour >= 21 || date_time.hour < 9)
-	{
-		if(loc_hour_count == 360)
-		{
-			flag = true;
-		}
-	}
-	else if(loc_hour_count == global_settings.dot_interval.time)
-	{
-		flag = true;
-	}
-
-	if(flag)
-	{
-		loc_hour_count = 0;
-	#ifdef CONFIG_WIFI_SUPPORT
-		location_wait_wifi = true;
-		APP_Ask_wifi_data();
-	#else
-		location_wait_gps = true;
-		APP_Ask_GPS_Data();
-	#endif
-	}
-}
-
-/*****************************************************************************
- * FUNCTION
- *  StepCheckSendLocationData
- * DESCRIPTION
- *  计步检测并上传定位数据包
- * PARAMETERS
- *	steps			[IN]		当前累计的记步数
- * RETURNS
- *  Nothing
- *****************************************************************************/
-void StepCheckSendLocationData(uint16_t steps)
-{
-	static uint16_t step_count = 0;
-
-	if(step_count == 0)
-		step_count = g_last_steps;
-	
-	if((steps - step_count) >= global_settings.dot_interval.steps)
-	{
-		step_count = steps;
-
-	#ifdef CONFIG_WIFI_SUPPORT
-		location_wait_wifi = true;
-		APP_Ask_wifi_data();
-	#else
-		location_wait_gps = true;
-		APP_Ask_GPS_Data();
-	#endif		
-	}
-}
 
 /*****************************************************************************
  * FUNCTION

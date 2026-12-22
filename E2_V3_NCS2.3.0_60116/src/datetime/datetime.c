@@ -533,6 +533,9 @@ void UpdateSystemTime(void)
 		}
 	}
 	date_time_changed = date_time_changed|0x01;
+
+	//定时定位以秒为计算单位
+	TimeCheckSendLocationData();
 	
 	//每分钟保存一次时间
 	if((date_time_changed&0x02) != 0)
@@ -703,7 +706,6 @@ void UpdateSystemTime(void)
 		#ifdef CONFIG_ALARM_SUPPORT	
 			AlarmRemindCheck(date_time);
 		#endif
-			//TimeCheckSendLocationData();
 		}
 	#endif
 

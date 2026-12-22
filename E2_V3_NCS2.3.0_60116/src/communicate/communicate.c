@@ -221,7 +221,7 @@ void TimeCheckSendLocationData(void)
 			flag = true;
 		}
 	}
-	else if(loc_time_count == global_settings.dot_interval.time)
+	else if(loc_time_count >= global_settings.dot_interval.time)
 	{
 		flag = true;
 	}

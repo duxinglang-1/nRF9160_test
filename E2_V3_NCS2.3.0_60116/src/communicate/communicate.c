@@ -205,12 +205,20 @@ void location_get_gps_data_reply(bool flag, struct nrf_modem_gnss_pvt_data_frame
 void TimeCheckSendLocationData(void)
 {
 	static uint32_t loc_time_count = 0;	//In seconds
+	static uint32_t old_interval_time = 0;
 	bool flag = false;
 
 	if(global_settings.dot_interval.time == 0)	//xb add 2026-12-11 后台已关闭定时定位功能
 	{
 		loc_time_count = 0;
+		old_interval_time = 0;
 		return;
+	}
+
+	if(old_interval_time != global_settings.dot_interval.time)
+	{
+		loc_time_count = 0;
+		old_interval_time = global_settings.dot_interval.time;
 	}
 	
 	loc_time_count++;
